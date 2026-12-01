@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+logs/
+
+# Generated datasets
+data/campus_events_10000.csv
+
+# Generated outputs
+output/*
+!output/.gitkeep
+
+# Temporary files
+*.tmp
+.DS_Store
