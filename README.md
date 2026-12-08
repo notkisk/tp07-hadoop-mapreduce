@@ -10,6 +10,25 @@ This repository includes:
 - 10,000-record synthetic dataset generator
 - Technical report template with analysis questions
 
+## Quick Start (this machine is already configured)
+
+Open a new terminal (or run `source ~/.bashrc`), then from the project root:
+
+```bash
+cd ~/Projects/tp07-hadoop-mapreduce
+./run_demo.sh
+```
+
+The script starts HDFS/YARN if needed, loads the input files into HDFS, runs **every
+TP07 job** (WordCount, campus analytics, reducer/combiner/map-only experiments and
+the 10,000-record job), and saves each result in `output/`. A full run takes about
+8-10 minutes on this machine. If the cluster is already running, it reuses it.
+
+Useful web UIs while the demo runs:
+
+- HDFS NameNode: http://localhost:9870
+- YARN ResourceManager: http://localhost:8088
+
 ## Project Structure
 
 ```text
@@ -30,6 +49,7 @@ tp07-hadoop-mapreduce/
 │   └── .gitkeep
 ├── screenshots/
 │   └── .gitkeep
+├── run_demo.sh
 ├── .gitignore
 ├── README.md
 └── report.md
@@ -209,7 +229,7 @@ hdfs dfs -cat /user/$USER/tp07/input/wordcount.txt
 Set the Streaming JAR path:
 
 ```bash
-export STREAMING_JAR="$(find "$HADOOP_HOME" -name 'hadoop-streaming-*.jar' -print -quit)"
+export STREAMING_JAR="$(find -L "$HADOOP_HOME" -name 'hadoop-streaming-*.jar' -print -quit)"
 echo "$STREAMING_JAR"
 ```
 
@@ -416,10 +436,10 @@ S204	Mathematics	2026-11-10T08:40:00Z
 
 | Experiment | Expected observation |
 |---|---|
-| 1 reducer | Single output file: `part-r-00000` |
-| 2 reducers | Two output files: `part-r-00000`, `part-r-00001`; combined counts identical |
-| Combiner | Same final counts; combine counters may show reduced shuffle data |
-| Map-only (`-D mapreduce.job.reduces=0`) | Output file named `part-m-*`, no reducer-side aggregation |
+| 1 reducer | Single output file: `part-00000` |
+| 2 reducers | Two output files: `part-00000`, `part-00001`; combined counts identical |
+| Combiner | Same final counts; combine input 9 records -> 6 combine output records, reduce input 6 (vs 9) |
+| Map-only (`-D mapreduce.job.reduces=0`) | Mapper output written directly; no reducer-side aggregation |
 
 ### Large Dataset (10,000 records)
 
@@ -428,6 +448,9 @@ Computer Science	3334
 Mathematics	3333
 Physics	3333
 ```
+
+> Hadoop 3.5 defaults `mapreduce.job.maps` to `2`, so jobs show **2 map tasks** even
+> for the 12-record CSV. Mapper count is a scheduling decision, not the number of rows.
 
 ## 8) Monitoring & Troubleshooting
 
@@ -451,7 +474,7 @@ Common issues:
 | Problem | Fix |
 |---|---|
 | Output directory already exists | `hdfs dfs -rm -r /user/$USER/tp07/<output>` |
-| Streaming JAR not found | Re-run `find "$HADOOP_HOME" -name 'hadoop-streaming-*.jar'` |
+| Streaming JAR not found | Re-run `find -L "$HADOOP_HOME" -name 'hadoop-streaming-*.jar'` |
 | Permission denied / script not found | `chmod +x src/*.py` and confirm `-files` paths |
 | YARN shows no NodeManager | Check `jps`, review YARN config, restart with `stop-yarn.sh && start-yarn.sh` |
 | Wrong results | Check CSV header handling, event type filter, and timestamp comparison |

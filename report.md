@@ -65,7 +65,7 @@ Three objectives were implemented using `data/campus_events.csv`:
 The department aggregation was executed with `-D mapreduce.job.reduces=1` and `-D mapreduce.job.reduces=2`.
 
 - **Observation:** Both executions produced identical combined results.
-- **Output files:** One reducer produced `part-r-00000`; two reducers produced `part-r-00000` and `part-r-00001`.
+- **Output files:** One reducer produced `part-00000`; two reducers produced `part-00000` and `part-00001`.
 - **Interpretation:** More reducers do not necessarily improve performance on small datasets due to task scheduling overhead.
 
 ### Experiment B - Combiner
@@ -73,13 +73,14 @@ The department aggregation was executed with `-D mapreduce.job.reduces=1` and `-
 The same reducer logic was used as a combiner for the department aggregation (`-combiner "python3 campus_reducer.py"`).
 
 - **Observation:** Final output was identical to the non-combiner run.
+- **Measured counters:** Combine input records = 9, combine output records = 6, reduce input records = 6 (the non-combiner run had 9 reduce input records).
 - **Interpretation:** A combiner performs local aggregation before shuffle, reducing intermediate data transfer. It is safe here because addition is associative and commutative. Hadoop may run combiners zero, one, or multiple times.
 
 ### Experiment C - Map-only Job
 
 The late-check-in mapper was executed with `-D mapreduce.job.reduces=0`.
 
-- **Observation:** Output was written as `part-m-*` files; no reducer-side grouping/aggregation occurred.
+- **Observation:** Mapper output was written directly as `part-*` files (`part-00000`, `part-00001`); no reducer-side grouping/aggregation occurred.
 - **Interpretation:** Map-only jobs are appropriate when filtering/transforming records without aggregation.
 
 ### Experiment D - Larger Dataset (10,000 records)
@@ -96,19 +97,20 @@ A synthetic dataset was generated with `src/generate_large_dataset.py` (10,000 c
 
 ## 6. Experimental Results
 
-Fill in the `Actual` values from your Hadoop job counters/UI after running on your machine.
+Measured on this machine (single-node pseudo-distributed cluster, 8 vCPU, 7.5 GB RAM).
 
 | Experiment | Input | Mappers (actual) | Reducers | Runtime (actual) | Output |
 |---|---|---:|---:|---:|---|
-| WordCount | 5 lines | Actual | 1 | Actual | 21 unique words |
-| Department aggregation | 12 records | Actual | 1 | Actual | 3 departments |
-| One reducer | 12 records | Actual | 1 | Actual | Same combined counts |
-| Two reducers | 12 records | Actual | 2 | Actual | Same combined counts, 2 part files |
-| Combiner | 12 records | Actual | 1 | Actual | Same counts, check combine counters |
-| Map-only late check-ins | 12 records | Actual | 0 | Actual | 4 records, `part-m-*` |
-| Large dataset | 10,000 records | Actual | 1 | Actual | 3334/3333/3333 |
+| WordCount | 5 lines / 278 B | 2 | 1 | ~61 s | 21 unique words |
+| Department aggregation | 12 records | 2 | 1 | ~55 s | 3 departments |
+| One reducer | 12 records | 2 | 1 | ~54 s | Same combined counts, 1 part file |
+| Two reducers | 12 records | 2 | 2 | ~55 s | Same combined counts, 2 part files |
+| Combiner | 12 records | 2 | 1 | ~58 s | Same counts; reduce input 9 -> 6 |
+| Map-only late check-ins | 12 records | 2 | 0 | ~47 s | 4 records, `part-*` |
+| Large dataset | 10,000 records | 2 | 1 | ~61 s | 3334/3333/3333 |
 
-> A 10,000-row CSV may still fit in one HDFS input split, so observing 1 mapper is normal. Mapper count depends on input splits, not row count.
+> Hadoop 3.5 defaults `mapreduce.job.maps` to `2`, so every job launches two map tasks,
+> including the 12-record CSV. Mapper count is a scheduling decision, not row count.
 
 ## 7. Report Questions
 
@@ -166,10 +168,8 @@ For **continuous campus alerts**, I would choose **Spark Structured Streaming** 
 
 ### Q12. List two problems encountered and their solutions.
 
-Replace this section with two real problems you encountered during execution. Examples:
-
-1. **Existing output directory:** Hadoop failed with "Output directory already exists". **Solution:** Removed the previous output with `hdfs dfs -rm -r /user/$USER/tp07/<output>`.
-2. **Streaming JAR path not found:** `hadoop jar` could not locate the Streaming JAR. **Solution:** Located it with `find "$HADOOP_HOME" -name 'hadoop-streaming-*.jar' -print -quit` and exported `STREAMING_JAR`.
+1. **Hadoop installed but not usable from the shell:** `hadoop`, `hdfs` and `yarn` were not on `PATH`, and the site configuration files were still empty, so HDFS had no `fs.defaultFS` and the NameNode storage directories were not configured. **Solution:** Added the `JAVA_HOME`/`HADOOP_HOME` environment exports, configured `core-site.xml`, `hdfs-site.xml`, `mapred-site.xml` and `yarn-site.xml`, formatted the NameNode once, and started HDFS and YARN.
+2. **Streaming JAR not found by `find`:** `$HADOOP_HOME` is a symlink (`~/apps/hadoop -> hadoop-3.5.0`), and `find` does not follow symlinks by default, so `STREAMING_JAR` was empty and the job printed `Usage: hadoop jar <jar>`. **Solution:** Used `find -L "$HADOOP_HOME" -name 'hadoop-streaming-*.jar' -print -quit` (the `-L` follows the symlink).
 
 ## 8. Conclusion
 
